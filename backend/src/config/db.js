@@ -107,6 +107,10 @@ async function setupIndexes() {
     { deviceId: 1, timestamp: -1 },
     { background: true, name: 'idx_readings_deviceId_timestamp' }
   );
+  await readingsCollection.createIndex(
+    { deviceId: 1, sampleId: 1 },
+    { unique: true, partialFilterExpression: { sampleId: { $type: 'string' } }, background: true, name: 'unique_reading_sample' }
+  );
 }
 
 function getClient() {

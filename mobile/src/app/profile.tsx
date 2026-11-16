@@ -86,8 +86,11 @@ export default function ProfileScreen() {
   // Keep local edit buffers synchronized with context when not actively editing
   useEffect(() => {
     if (!isEditingPersonal) {
-      setEditName(displayName);
-      setEditEmail(email);
+      const syncDraft = setTimeout(() => {
+        setEditName(displayName);
+        setEditEmail(email);
+      }, 0);
+      return () => clearTimeout(syncDraft);
     }
   }, [displayName, email, isEditingPersonal]);
 
@@ -442,7 +445,7 @@ export default function ProfileScreen() {
 
               <View style={styles.specItem}>
                 <Text style={styles.specLabel}>Connection</Text>
-                <Text style={styles.specValue}>Wi-Fi / REST</Text>
+                <Text style={styles.specValue}>USB serial / REST</Text>
               </View>
             </View>
 

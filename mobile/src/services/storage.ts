@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export const STORAGE_KEYS = {
   USER_PROFILE: '@wattwise:user_profile',
   USERNAME: '@wattwise:username',
+  ELECTRICITY_TARIFF: '@wattwise:electricity_tariff',
 } as const;
 
 export interface StoredUserProfile {
@@ -15,6 +16,28 @@ export interface StoredUserProfile {
 }
 
 export const DEFAULT_FALLBACK_USERNAME = 'WattWise User';
+export const DEFAULT_ELECTRICITY_TARIFF = 8.63;
+
+export async function getStoredTariff(): Promise<number> {
+  try {
+    const stored = await AsyncStorage.getItem(STORAGE_KEYS.ELECTRICITY_TARIFF);
+    const tariff = stored === null ? DEFAULT_ELECTRICITY_TARIFF : Number(stored);
+    return Number.isFinite(tariff) && tariff > 0 ? tariff : DEFAULT_ELECTRICITY_TARIFF;
+  } catch {
+    return DEFAULT_ELECTRICITY_TARIFF;
+  }
+}
+
+export async function saveStoredTariff(tariff: number): Promise<boolean> {
+  if (!Number.isFinite(tariff) || tariff <= 0) return false;
+  try {
+    await AsyncStorage.setItem(STORAGE_KEYS.ELECTRICITY_TARIFF, tariff.toString());
+    return true;
+  } catch (error) {
+    console.warn('[Storage] Failed to save electricity tariff:', error);
+    return false;
+  }
+}
 
 /**
  * Retrieves the persisted user profile from AsyncStorage.

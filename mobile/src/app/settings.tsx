@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   ScrollView,
@@ -17,6 +17,9 @@ import { useRouter } from 'expo-router';
 import { useFloatingTabBarClearance } from '@/components/floating-tab-bar';
 import { Typography } from '@/constants/typography';
 import { useProfile } from '@/contexts/profile-context';
+import { getDeviceStatus, getHealth } from '@/services/api';
+import { DeviceStatus } from '@/services/types';
+import { DEFAULT_ELECTRICITY_TARIFF, getStoredTariff, saveStoredTariff } from '@/services/storage';
 
 const C = {
   background: '#F5F7F2',
@@ -29,39 +32,18 @@ const C = {
   border: '#E9EDE7',
 };
 
-export default function SettingsScreen() {
-  const router = useRouter();
-  const { displayName, initials } = useProfile();
-  const [tariff, setTariff] = useState('8.63');
-  const [alerts, setAlerts] = useState(true);
-  const [highUsage, setHighUsage] = useState(true);
-  const [connectionAlerts, setConnectionAlerts] = useState(true);
-
-  const saveTariff = () => {
-    const value = Number(tariff);
-
-    if (!tariff.trim() || !Number.isFinite(value) || value <= 0) {
-      Alert.alert('Invalid tariff', 'Please enter a valid electricity rate.');
-      return;
-    }
-
-    Alert.alert(
-      'Tariff updated',
-      `Your sample tariff is now ৳${value.toFixed(2)} per kWh.`
-    );
-  };
-
-  const SettingRow = ({
-    title,
-    description,
-    value,
-    onValueChange,
-  }: {
-    title: string;
-    description: string;
-    value: boolean;
-    onValueChange: (value: boolean) => void;
-  }) => (
+function SettingRow({
+  title,
+  description,
+  value,
+  onValueChange,
+}: {
+  title: string;
+  description: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+}) {
+  return (
     <View style={styles.settingRow}>
       <View style={styles.settingText}>
         <Text style={styles.settingTitle}>{title}</Text>
@@ -75,6 +57,44 @@ export default function SettingsScreen() {
       />
     </View>
   );
+}
+
+function DeviceDetail({ label, value }: { label: string; value: string }) {
+  return <View style={styles.detailItem}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
+}
+
+export default function SettingsScreen() {
+  const router = useRouter();
+  const { displayName, initials } = useProfile();
+  const [tariff, setTariff] = useState(DEFAULT_ELECTRICITY_TARIFF.toFixed(2));
+  const [deviceStatus, setDeviceStatus] = useState<DeviceStatus | null>(null);
+  const [backendOnline, setBackendOnline] = useState(false);
+  const [alerts, setAlerts] = useState(true);
+  const [highUsage, setHighUsage] = useState(true);
+  const [connectionAlerts, setConnectionAlerts] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([getStoredTariff(), getDeviceStatus(), getHealth()]).then(([storedTariff, status, health]) => {
+      if (!active) return;
+      setTariff(storedTariff.toFixed(2));
+      setDeviceStatus(status.data);
+      setBackendOnline(health.data?.database === 'Connected');
+    });
+    return () => { active = false; };
+  }, []);
+
+  const saveTariff = async () => {
+    const value = Number(tariff);
+
+    if (!tariff.trim() || !Number.isFinite(value) || value <= 0) {
+      Alert.alert('Invalid tariff', 'Please enter a valid electricity rate.');
+      return;
+    }
+
+    const saved = await saveStoredTariff(value);
+    Alert.alert(saved ? 'Tariff updated' : 'Unable to save', saved ? `Tariff saved at BDT ${value.toFixed(2)} per kWh.` : 'Check device storage and try again.');
+  };
 
   const bottomClearance = useFloatingTabBarClearance();
 
@@ -133,30 +153,22 @@ export default function SettingsScreen() {
 
             <View style={{ flex: 1 }}>
               <Text style={styles.deviceName}>WattWise Monitor</Text>
-              <Text style={styles.deviceId}>wattwise-001</Text>
+              <Text style={styles.deviceId}>{deviceStatus?.deviceId || 'No device reported'}</Text>
             </View>
 
             <View style={styles.onlineBadge}>
-              <View style={styles.onlineDot} />
-              <Text style={styles.onlineText}>Online</Text>
+              <View style={[styles.onlineDot, !deviceStatus?.deviceConnected && styles.offlineDot]} />
+              <Text style={[styles.onlineText, !deviceStatus?.deviceConnected && styles.offlineText]}>{deviceStatus?.deviceConnected ? 'Online' : 'Offline'}</Text>
             </View>
           </View>
 
           <View style={styles.deviceDivider} />
 
           <View style={styles.deviceDetails}>
-            <View>
-              <Text style={styles.detailLabel}>Controller</Text>
-              <Text style={styles.detailValue}>ESP32</Text>
-            </View>
-            <View>
-              <Text style={styles.detailLabel}>Connection</Text>
-              <Text style={styles.detailValue}>Wi-Fi</Text>
-            </View>
-            <View>
-              <Text style={styles.detailLabel}>Status</Text>
-              <Text style={styles.detailValue}>Connected</Text>
-            </View>
+            <DeviceDetail label="Controller" value="ESP32" />
+            <DeviceDetail label="Connection" value="Wi-Fi" />
+            <DeviceDetail label="PZEM-004T" value={deviceStatus?.pzemConnected ? 'Responding' : deviceStatus?.deviceConnected ? 'Not responding' : 'Offline'} />
+            <DeviceDetail label="Backend" value={backendOnline ? 'Online' : 'Offline'} />
           </View>
         </View>
 
@@ -356,11 +368,13 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: C.lime,
   },
+  offlineDot: { backgroundColor: C.muted },
   onlineText: {
     ...Typography.body.bold,
     color: C.lime,
     fontSize: 9,
   },
+  offlineText: { color: '#D3E1D8' },
   deviceDivider: {
     height: 1,
     backgroundColor: '#45665A',
@@ -368,8 +382,10 @@ const styles = StyleSheet.create({
   },
   deviceDetails: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
   },
+  detailItem: { width: '48%', marginBottom: 12 },
   detailLabel: {
     ...Typography.body.regular,
     color: '#B6C9BE',
