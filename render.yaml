@@ -1,0 +1,41 @@
+﻿services:
+  - type: web
+    name: wattwise-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: ML_SERVICE_URL
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_SECURE
+        value: "false"
+      - key: FROM_EMAIL
+        value: WattWise <noreply@wattwise.app>
+      - key: APP_URL
+        sync: false
+
+  - type: web
+    name: wattwise-ml
+    runtime: python
+    plan: free
+    rootDir: ml
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn src.inference_service:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
