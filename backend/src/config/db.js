@@ -1,5 +1,17 @@
 const { MongoClient } = require('mongodb');
+const dns = require('node:dns');
 require('dotenv').config();
+
+// Some Wi-Fi DNS resolvers refuse Node's SRV queries, which MongoDB Atlas
+// uses for mongodb+srv:// connection strings. Allow overriding these servers
+// with MONGODB_DNS_SERVERS (comma-separated) when the network needs it.
+const dnsServers = (process.env.MONGODB_DNS_SERVERS || '1.1.1.1,8.8.8.8')
+  .split(',')
+  .map((server) => server.trim())
+  .filter(Boolean);
+if (dnsServers.length > 0) {
+  dns.setServers(dnsServers);
+}
 
 let client = null;
 let db = null;
@@ -8,6 +20,8 @@ let usersCollection = null;
 let sessionsCollection = null;
 let verificationTokensCollection = null;
 let readingsCollection = null;
+let labelledReadingsCollection = null;
+let appliancePredictionsCollection = null;
 
 /**
  * Initializes MongoDB connection and sets up required collections and indexes.
@@ -28,6 +42,8 @@ async function initDatabase(customUri) {
     sessionsCollection = db.collection('sessions');
     verificationTokensCollection = db.collection('verification_tokens');
     readingsCollection = db.collection('readings');
+    labelledReadingsCollection = db.collection('labelled_readings');
+    appliancePredictionsCollection = db.collection('appliance_predictions');
 
     // Create required indexes
     await setupIndexes();
@@ -111,6 +127,30 @@ async function setupIndexes() {
     { deviceId: 1, sampleId: 1 },
     { unique: true, partialFilterExpression: { sampleId: { $type: 'string' } }, background: true, name: 'unique_reading_sample' }
   );
+
+  // 5. Real-world labelled readings collection (kept separate from raw readings & synthetic data)
+  await labelledReadingsCollection.createIndex(
+    { timestamp: -1, _id: -1 },
+    { background: true, name: 'idx_labelled_timestamp' }
+  );
+  await labelledReadingsCollection.createIndex(
+    { deviceId: 1, scenario: 1, timestamp: -1 },
+    { background: true, name: 'idx_labelled_device_scenario_ts' }
+  );
+  await labelledReadingsCollection.createIndex(
+    { dataSource: 1, labelQuality: 1 },
+    { background: true, name: 'idx_labelled_source_quality' }
+  );
+
+  // 6. Appliance predictions collection (kept separate from raw sensor readings)
+  await appliancePredictionsCollection.createIndex(
+    { deviceId: 1, timestamp: -1, _id: -1 },
+    { background: true, name: 'idx_predictions_device_timestamp' }
+  );
+  await appliancePredictionsCollection.createIndex(
+    { readingId: 1 },
+    { sparse: true, background: true, name: 'idx_predictions_readingId' }
+  );
 }
 
 function getClient() {
@@ -137,6 +177,14 @@ function getReadingsCollection() {
   return readingsCollection;
 }
 
+function getLabelledReadingsCollection() {
+  return labelledReadingsCollection;
+}
+
+function getAppliancePredictionsCollection() {
+  return appliancePredictionsCollection;
+}
+
 module.exports = {
   initDatabase,
   getClient,
@@ -145,4 +193,6 @@ module.exports = {
   getSessionsCollection,
   getVerificationTokensCollection,
   getReadingsCollection,
+  getLabelledReadingsCollection,
+  getAppliancePredictionsCollection,
 };

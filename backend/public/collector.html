@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WattWise — Real-World Data Collector</title>
+  <style>
+    :root {
+      --bg: #F5F7F2; --surface: #FFFFFF; --green: #123D32;
+      --green-light: #E7F0E9; --lime: #B7E36A; --text: #26352F;
+      --muted: #6C7871; --border: #E2E8DF; --red: #D9534F;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .wrap { max-width: 920px; margin: 0 auto; }
+    h1 { color: var(--green); margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .btn {
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      padding: 12px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; text-align: left;
+    }
+    .btn.active { background: var(--green); color: #fff; border-color: var(--green); }
+    .btn-primary { background: var(--green); color: #fff; border-color: var(--green); text-align: center; }
+    .btn-danger { background: var(--red); color: #fff; border-color: var(--red); text-align: center; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .stat { font-size: 22px; font-weight: 700; color: var(--green); }
+    .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    select, input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--green-light); color: var(--green); }
+    .badge.live { background: var(--lime); color: var(--green); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>WattWise Real-World Data Collector</h1>
+  <p class="sub">Record ground-truth appliance combinations alongside live 2-second ESP32 + PZEM-004T readings (<code>dataSource: real_hardware</code>).</p>
+
+  <div class="card">
+    <div class="row" style="justify-content: space-between;">
+      <div>
+        <div class="label">Device &amp; Live Reading</div>
+        <div id="liveSummary" class="stat">Waiting for ESP32…</div>
+        <div id="liveMeta" class="sub" style="margin:4px 0 0;">—</div>
+      </div>
+      <div>
+        <span id="sessionBadge" class="badge">Session Idle</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label" style="margin-bottom:10px;">1. Select Active Appliance Combination</div>
+    <div id="scenarioGrid" class="grid"></div>
+    <div class="row" style="margin-top:14px;">
+      <label>Quality:
+        <select id="quality">
+          <option value="verified">verified (steady state)</option>
+          <option value="transition">transition (switching / warm-up)</option>
+          <option value="uncertain">uncertain</option>
+        </select>
+      </label>
+      <label>Device ID:
+        <input id="deviceId" value="wattwise-esp32" />
+      </label>
+      <label>Notes:
+        <input id="notes" placeholder="Optional note (e.g. speed 2)" />
+      </label>
+    </div>
+    <div class="row" style="margin-top:14px;">
+      <button class="btn btn-primary" onclick="startSession()">Start Continuous 2s Recording</button>
+      <button class="btn btn-danger" onclick="stopSession()">Stop Recording</button>
+      <button class="btn" onclick="captureSingle()">Capture Single Snapshot</button>
+    </div>
+    <div id="actionMsg" class="sub" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <div class="label" style="margin-bottom:8px;">2. Collected Sample Counts (real_hardware)</div>
+    <table>
+      <thead><tr><th>Scenario</th><th>Samples</th></tr></thead>
+      <tbody id="countsBody"><tr><td colspan="2">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const SCENARIOS = [
+  { id: 'all_off', label: 'All Appliances OFF' },
+  { id: 'bulb_only', label: 'LED Bulb Only (5W)' },
+  { id: 'fan_low', label: 'Fan Low Speed' },
+  { id: 'fan_high', label: 'Fan High Speed' },
+  { id: 'glue_gun_heating', label: 'Glue Gun Heating (~30W)' },
+  { id: 'bulb_fan', label: 'Bulb + Fan' },
+  { id: 'bulb_glue_gun', label: 'Bulb + Glue Gun' },
+  { id: 'fan_glue_gun', label: 'Fan + Glue Gun' },
+  { id: 'all_on', label: 'All Three ON' },
+];
+let selectedScenario = 'all_off';
+
+function renderScenarios() {
+  document.getElementById('scenarioGrid').innerHTML = SCENARIOS.map(s =>
+    `<button class="btn ${s.id === selectedScenario ? 'active' : ''}" onclick="selectScenario('${s.id}')">${s.label}</button>`
+  ).join('');
+}
+function selectScenario(id) { selectedScenario = id; renderScenarios(); }
+
+function payload() {
+  return {
+    deviceId: document.getElementById('deviceId').value.trim() || 'wattwise-esp32',
+    scenario: selectedScenario,
+    labelQuality: document.getElementById('quality').value,
+    notes: document.getElementById('notes').value.trim(),
+  };
+}
+
+async function startSession() {
+  const r = await fetch('/api/appliances/collect-session/start', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload())
+  });
+  const j = await r.json();
+  document.getElementById('actionMsg').textContent = j.message || JSON.stringify(j);
+  refresh();
+}
+async function stopSession() {
+  const r = await fetch('/api/appliances/collect-session/stop', { method: 'POST' });
+  const j = await r.json();
+  document.getElementById('actionMsg').textContent = `${j.message} (Captured: ${j.data?.capturedCount ?? 0})`;
+  refresh();
+}
+async function captureSingle() {
+  const r = await fetch('/api/appliances/collect-label', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload())
+  });
+  const j = await r.json();
+  document.getElementById('actionMsg').textContent = j.message || JSON.stringify(j);
+  refresh();
+}
+
+async function refresh() {
+  try {
+    const [statusR, latestR, sessR, labelsR] = await Promise.all([
+      fetch('/api/device/status'),
+      fetch('/api/readings/latest?source=hardware'),
+      fetch('/api/appliances/collect-session/status'),
+      fetch('/api/appliances/labels?limit=1')
+    ]);
+    const status = (await statusR.json()).data;
+    const latest = latestR.ok ? (await latestR.json()).data : null;
+    const sess = (await sessR.json()).data;
+    const labels = await labelsR.json();
+
+    document.getElementById('liveSummary').textContent = latest
+      ? `${latest.power.toFixed(1)} W · ${latest.voltage.toFixed(1)} V · ${latest.current.toFixed(3)} A · PF ${latest.powerFactor.toFixed(2)}`
+      : 'No hardware readings yet';
+    document.getElementById('liveMeta').textContent = `ESP32: ${status?.deviceConnected ? 'Connected' : 'Disconnected'} | PZEM: ${status?.pzemConnected ? 'Connected' : 'Waiting'} | Last: ${latest?.timestamp || '—'}`;
+
+    const badge = document.getElementById('sessionBadge');
+    if (sess?.active) {
+      badge.className = 'badge live';
+      badge.textContent = `Recording: ${sess.scenario} (${sess.capturedCount} saved)`;
+    } else {
+      badge.className = 'badge';
+      badge.textContent = 'Session Idle';
+    }
+
+    const counts = labels.scenarioCounts || {};
+    document.getElementById('countsBody').innerHTML = SCENARIOS.map(s =>
+      `<tr><td>${s.label} (<code>${s.id}</code>)</td><td><strong>${counts[s.id] || 0}</strong></td></tr>`
+    ).join('');
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+renderScenarios();
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

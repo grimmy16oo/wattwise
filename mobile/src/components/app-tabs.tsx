@@ -29,6 +29,12 @@ export default function AppTabs() {
         }}
       />
       <Tabs.Screen
+        name="alerts"
+        options={{
+          title: "Alerts",
+        }}
+      />
+      <Tabs.Screen
         name="settings"
         options={{
           title: "Settings",

@@ -1,0 +1,777 @@
+{
+  "model_version": "1.0.0",
+  "selected_model": "RandomForest",
+  "selection_criterion": "validation macro_f1 (accounts for glue_gun_on class imbalance)",
+  "feature_names": [
+    "voltage_v",
+    "current_a",
+    "power_w",
+    "frequency_hz",
+    "power_factor",
+    "apparent_power_va",
+    "reactive_power_var",
+    "power_per_voltage",
+    "hour",
+    "minute",
+    "day_of_week",
+    "is_weekend",
+    "power_lag_1m",
+    "power_lag_5m",
+    "power_lag_10m",
+    "power_rolling_mean_5m",
+    "power_rolling_mean_10m",
+    "power_rolling_std_5m",
+    "power_change_1m"
+  ],
+  "target_names": [
+    "bulb_on",
+    "fan_on",
+    "glue_gun_on"
+  ],
+  "data_source": "synthetic_1min_wattwise_raw_dataset",
+  "splits": {
+    "train_rows": 14105,
+    "val_rows": 3022,
+    "test_rows": 3023
+  },
+  "results": {
+    "DecisionTree": {
+      "val": {
+        "subset_accuracy": 0.9834546657842489,
+        "hamming_loss": 0.00871387602029561,
+        "micro_precision": 0.985175636480825,
+        "micro_recall": 0.9893203883495145,
+        "micro_f1": 0.9872436621992572,
+        "macro_precision": 0.9816842657637657,
+        "macro_recall": 0.9595009876053543,
+        "macro_f1": 0.9698998342012031,
+        "per_appliance": {
+          "bulb_on": {
+            "accuracy": 0.984778292521509,
+            "precision": 0.97491961414791,
+            "recall": 0.9954038082731451,
+            "f1": 0.9850552306692657,
+            "confusion_matrix": [
+              [
+                1460,
+                39
+              ],
+              [
+                7,
+                1516
+              ]
+            ]
+          },
+          "fan_on": {
+            "accuracy": 0.9980145598941098,
+            "precision": 0.9985422740524781,
+            "recall": 0.9970887918486172,
+            "f1": 0.9978150036416606,
+            "confusion_matrix": [
+              [
+                1646,
+                2
+              ],
+              [
+                4,
+                1370
+              ]
+            ]
+          },
+          "glue_gun_on": {
+            "accuracy": 0.9910655195234944,
+            "precision": 0.9715909090909091,
+            "recall": 0.8860103626943006,
+            "f1": 0.926829268292683,
+            "confusion_matrix": [
+              [
+                2824,
+                5
+              ],
+              [
+                22,
+                171
+              ]
+            ]
+          }
+        }
+      },
+      "test": {
+        "subset_accuracy": 0.9877605028117764,
+        "hamming_loss": 0.005403021281287904,
+        "micro_precision": 0.9909245604083948,
+        "micro_recall": 0.9951580746226146,
+        "micro_f1": 0.9930368054568708,
+        "macro_precision": 0.9792303549977217,
+        "macro_recall": 0.9883461708172422,
+        "macro_f1": 0.9837501020434648,
+        "per_appliance": {
+          "bulb_on": {
+            "accuracy": 0.9907376778035064,
+            "precision": 0.9838449111470113,
+            "recall": 0.9934747145187602,
+            "f1": 0.9886363636363636,
+            "confusion_matrix": [
+              [
+                1777,
+                20
+              ],
+              [
+                8,
+                1218
+              ]
+            ]
+          },
+          "fan_on": {
+            "accuracy": 0.9993384055573933,
+            "precision": 1.0,
+            "recall": 0.9990147783251232,
+            "f1": 0.9995071463775259,
+            "confusion_matrix": [
+              [
+                993,
+                0
+              ],
+              [
+                2,
+                2028
+              ]
+            ]
+          },
+          "glue_gun_on": {
+            "accuracy": 0.9937148527952365,
+            "precision": 0.9538461538461539,
+            "recall": 0.9725490196078431,
+            "f1": 0.9631067961165048,
+            "confusion_matrix": [
+              [
+                2756,
+                12
+              ],
+              [
+                7,
+                248
+              ]
+            ]
+          }
+        }
+      },
+      "supports_predict_proba": true
+    },
+    "RandomForest": {
+      "val": {
+        "subset_accuracy": 0.99867637326274,
+        "hamming_loss": 0.00044120891242003087,
+        "micro_precision": 0.9990297542043984,
+        "micro_recall": 0.9996763754045307,
+        "micro_f1": 0.9993529602070528,
+        "macro_precision": 0.999344262295082,
+        "macro_recall": 0.9997811337272927,
+        "macro_f1": 0.9995625546806649,
+        "per_appliance": {
+          "bulb_on": {
+            "accuracy": 0.99867637326274,
+            "precision": 0.9980327868852459,
+            "recall": 0.9993434011818779,
+            "f1": 0.9986876640419947,
+            "confusion_matrix": [
+              [
+                1496,
+                3
+              ],
+              [
+                1,
+                1522
+              ]
+            ]
+          },
+          "fan_on": {
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "confusion_matrix": [
+              [
+                1648,
+                0
+              ],
+              [
+                0,
+                1374
+              ]
+            ]
+          },
+          "glue_gun_on": {
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "confusion_matrix": [
+              [
+                2829,
+                0
+              ],
+              [
+                0,
+                193
+              ]
+            ]
+          }
+        }
+      },
+      "test": {
+        "subset_accuracy": 0.9930532583526298,
+        "hamming_loss": 0.0025361120299922813,
+        "micro_precision": 0.9991413852318259,
+        "micro_recall": 0.994303617203076,
+        "micro_f1": 0.996716630977873,
+        "macro_precision": 0.9961240310077519,
+        "macro_recall": 0.9945622620989668,
+        "macro_f1": 0.9953094541910331,
+        "per_appliance": {
+          "bulb_on": {
+            "accuracy": 0.9933840555739332,
+            "precision": 1.0,
+            "recall": 0.9836867862969005,
+            "f1": 0.9917763157894737,
+            "confusion_matrix": [
+              [
+                1797,
+                0
+              ],
+              [
+                20,
+                1206
+              ]
+            ]
+          },
+          "fan_on": {
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "confusion_matrix": [
+              [
+                993,
+                0
+              ],
+              [
+                0,
+                2030
+              ]
+            ]
+          },
+          "glue_gun_on": {
+            "accuracy": 0.9990076083360899,
+            "precision": 0.9883720930232558,
+            "recall": 1.0,
+            "f1": 0.9941520467836257,
+            "confusion_matrix": [
+              [
+                2765,
+                3
+              ],
+              [
+                0,
+                255
+              ]
+            ]
+          }
+        }
+      },
+      "supports_predict_proba": true
+    },
+    "KNN": {
+      "val": {
+        "subset_accuracy": 0.9794837855724685,
+        "hamming_loss": 0.00816236487977057,
+        "micro_precision": 0.9892926670992862,
+        "micro_recall": 0.9867313915857605,
+        "micro_f1": 0.9880103694102398,
+        "macro_precision": 0.9821576721893311,
+        "macro_recall": 0.9849460162296659,
+        "macro_f1": 0.9835188576825121,
+        "per_appliance": {
+          "bulb_on": {
+            "accuracy": 0.9827928524156188,
+            "precision": 0.988704318936877,
+            "recall": 0.9770190413657256,
+            "f1": 0.9828269484808454,
+            "confusion_matrix": [
+              [
+                1482,
+                17
+              ],
+              [
+                35,
+                1488
+              ]
+            ]
+          },
+          "fan_on": {
+            "accuracy": 0.9963600264725347,
+            "precision": 0.9934829833454019,
+            "recall": 0.9985443959243085,
+            "f1": 0.9960072595281306,
+            "confusion_matrix": [
+              [
+                1639,
+                9
+              ],
+              [
+                2,
+                1372
+              ]
+            ]
+          },
+          "glue_gun_on": {
+            "accuracy": 0.9963600264725347,
+            "precision": 0.9642857142857143,
+            "recall": 0.9792746113989638,
+            "f1": 0.9717223650385605,
+            "confusion_matrix": [
+              [
+                2822,
+                7
+              ],
+              [
+                4,
+                189
+              ]
+            ]
+          }
+        }
+      },
+      "test": {
+        "subset_accuracy": 0.9477340390340722,
+        "hamming_loss": 0.018524644392987098,
+        "micro_precision": 0.9849144183347839,
+        "micro_recall": 0.9669609797778411,
+        "micro_f1": 0.9758551307847082,
+        "macro_precision": 0.964904149631962,
+        "macro_recall": 0.9688918533042964,
+        "macro_f1": 0.9659651314940962,
+        "per_appliance": {
+          "bulb_on": {
+            "accuracy": 0.9533575917962289,
+            "precision": 0.9746281714785652,
+            "recall": 0.9086460032626428,
+            "f1": 0.9404812157028282,
+            "confusion_matrix": [
+              [
+                1768,
+                29
+              ],
+              [
+                112,
+                1114
+              ]
+            ]
+          },
+          "fan_on": {
+            "accuracy": 0.9983460138934833,
+            "precision": 0.9995066600888012,
+            "recall": 0.9980295566502463,
+            "f1": 0.9987675622381069,
+            "confusion_matrix": [
+              [
+                992,
+                1
+              ],
+              [
+                4,
+                2026
+              ]
+            ]
+          },
+          "glue_gun_on": {
+            "accuracy": 0.9927224611313265,
+            "precision": 0.9205776173285198,
+            "recall": 1.0,
+            "f1": 0.9586466165413534,
+            "confusion_matrix": [
+              [
+                2746,
+                22
+              ],
+              [
+                0,
+                255
+              ]
+            ]
+          }
+        }
+      },
+      "supports_predict_proba": true
+    },
+    "MultiOutput_RF_Balanced": {
+      "val": {
+        "subset_accuracy": 0.9970218398411648,
+        "hamming_loss": 0.0009927200529450694,
+        "micro_precision": 0.9974168550209881,
+        "micro_recall": 0.9996763754045307,
+        "micro_f1": 0.998545336996929,
+        "macro_precision": 0.9909267538775736,
+        "macro_recall": 0.9997811337272927,
+        "macro_f1": 0.9952999800856094,
+        "per_appliance": {
+          "bulb_on": {
+            "accuracy": 0.99867637326274,
+            "precision": 0.9980327868852459,
+            "recall": 0.9993434011818779,
+            "f1": 0.9986876640419947,
+            "confusion_matrix": [
+              [
+                1496,
+                3
+              ],
+              [
+                1,
+                1522
+              ]
+            ]
+          },
+          "fan_on": {
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "confusion_matrix": [
+              [
+                1648,
+                0
+              ],
+              [
+                0,
+                1374
+              ]
+            ]
+          },
+          "glue_gun_on": {
+            "accuracy": 0.9983454665784249,
+            "precision": 0.9747474747474747,
+            "recall": 1.0,
+            "f1": 0.9872122762148338,
+            "confusion_matrix": [
+              [
+                2824,
+                5
+              ],
+              [
+                0,
+                193
+              ]
+            ]
+          }
+        }
+      },
+      "test": {
+        "subset_accuracy": 0.9890836916969897,
+        "hamming_loss": 0.0038593009152056456,
+        "micro_precision": 0.9960045662100456,
+        "micro_recall": 0.9940187980632299,
+        "micro_f1": 0.9950106913756237,
+        "macro_precision": 0.9835544499723604,
+        "macro_recall": 0.9942903752039151,
+        "macro_f1": 0.9886991169367012,
+        "per_appliance": {
+          "bulb_on": {
+            "accuracy": 0.9927224611313265,
+            "precision": 0.9991708126036484,
+            "recall": 0.9828711256117455,
+            "f1": 0.990953947368421,
+            "confusion_matrix": [
+              [
+                1796,
+                1
+              ],
+              [
+                21,
+                1205
+              ]
+            ]
+          },
+          "fan_on": {
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "confusion_matrix": [
+              [
+                993,
+                0
+              ],
+              [
+                0,
+                2030
+              ]
+            ]
+          },
+          "glue_gun_on": {
+            "accuracy": 0.9956996361230566,
+            "precision": 0.9514925373134329,
+            "recall": 1.0,
+            "f1": 0.9751434034416826,
+            "confusion_matrix": [
+              [
+                2755,
+                13
+              ],
+              [
+                0,
+                255
+              ]
+            ]
+          }
+        }
+      },
+      "supports_predict_proba": true
+    },
+    "ClassifierChain_RF_Balanced": {
+      "val": {
+        "subset_accuracy": 0.9973527465254798,
+        "hamming_loss": 0.0008824178248400617,
+        "micro_precision": 0.9977390180878553,
+        "micro_recall": 0.9996763754045307,
+        "micro_f1": 0.9987067571936631,
+        "macro_precision": 0.9925760727857758,
+        "macro_recall": 0.9997811337272927,
+        "macro_f1": 0.9961437512618615,
+        "per_appliance": {
+          "bulb_on": {
+            "accuracy": 0.99867637326274,
+            "precision": 0.9980327868852459,
+            "recall": 0.9993434011818779,
+            "f1": 0.9986876640419947,
+            "confusion_matrix": [
+              [
+                1496,
+                3
+              ],
+              [
+                1,
+                1522
+              ]
+            ]
+          },
+          "fan_on": {
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "confusion_matrix": [
+              [
+                1648,
+                0
+              ],
+              [
+                0,
+                1374
+              ]
+            ]
+          },
+          "glue_gun_on": {
+            "accuracy": 0.99867637326274,
+            "precision": 0.9796954314720813,
+            "recall": 1.0,
+            "f1": 0.9897435897435898,
+            "confusion_matrix": [
+              [
+                2825,
+                4
+              ],
+              [
+                0,
+                193
+              ]
+            ]
+          }
+        }
+      },
+      "test": {
+        "subset_accuracy": 0.9890836916969897,
+        "hamming_loss": 0.0038593009152056456,
+        "micro_precision": 0.9960045662100456,
+        "micro_recall": 0.9940187980632299,
+        "micro_f1": 0.9950106913756237,
+        "macro_precision": 0.9844663929822602,
+        "macro_recall": 0.9942903752039151,
+        "macro_f1": 0.9891860481596441,
+        "per_appliance": {
+          "bulb_on": {
+            "accuracy": 0.9923916639100232,
+            "precision": 0.9983429991714996,
+            "recall": 0.9828711256117455,
+            "f1": 0.9905466502260584,
+            "confusion_matrix": [
+              [
+                1795,
+                2
+              ],
+              [
+                21,
+                1205
+              ]
+            ]
+          },
+          "fan_on": {
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "confusion_matrix": [
+              [
+                993,
+                0
+              ],
+              [
+                0,
+                2030
+              ]
+            ]
+          },
+          "glue_gun_on": {
+            "accuracy": 0.9960304333443599,
+            "precision": 0.9550561797752809,
+            "recall": 1.0,
+            "f1": 0.9770114942528736,
+            "confusion_matrix": [
+              [
+                2756,
+                12
+              ],
+              [
+                0,
+                255
+              ]
+            ]
+          }
+        }
+      },
+      "supports_predict_proba": true
+    },
+    "MultiOutput_HistGB": {
+      "val": {
+        "subset_accuracy": 0.9960291197882197,
+        "hamming_loss": 0.0013236267372600927,
+        "micro_precision": 0.9974143503555268,
+        "micro_recall": 0.998705501618123,
+        "micro_f1": 0.9980595084087969,
+        "macro_precision": 0.9967448336392827,
+        "macro_recall": 0.9976162854651248,
+        "macro_f1": 0.9971799881083836,
+        "per_appliance": {
+          "bulb_on": {
+            "accuracy": 0.9966909331568498,
+            "precision": 0.9954158480681073,
+            "recall": 0.9980302035456337,
+            "f1": 0.9967213114754099,
+            "confusion_matrix": [
+              [
+                1492,
+                7
+              ],
+              [
+                3,
+                1520
+              ]
+            ]
+          },
+          "fan_on": {
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "confusion_matrix": [
+              [
+                1648,
+                0
+              ],
+              [
+                0,
+                1374
+              ]
+            ]
+          },
+          "glue_gun_on": {
+            "accuracy": 0.99933818663137,
+            "precision": 0.9948186528497409,
+            "recall": 0.9948186528497409,
+            "f1": 0.9948186528497409,
+            "confusion_matrix": [
+              [
+                2828,
+                1
+              ],
+              [
+                1,
+                192
+              ]
+            ]
+          }
+        }
+      },
+      "test": {
+        "subset_accuracy": 0.9923916639100232,
+        "hamming_loss": 0.0027566435108611754,
+        "micro_precision": 0.998,
+        "micro_recall": 0.9948732554827684,
+        "micro_f1": 0.9964341748680645,
+        "macro_precision": 0.9920614547978287,
+        "macro_recall": 0.9951060358890702,
+        "macro_f1": 0.9935230727599764,
+        "per_appliance": {
+          "bulb_on": {
+            "accuracy": 0.9937148527952365,
+            "precision": 0.9991728701406121,
+            "recall": 0.9853181076672104,
+            "f1": 0.9921971252566735,
+            "confusion_matrix": [
+              [
+                1796,
+                1
+              ],
+              [
+                18,
+                1208
+              ]
+            ]
+          },
+          "fan_on": {
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "confusion_matrix": [
+              [
+                993,
+                0
+              ],
+              [
+                0,
+                2030
+              ]
+            ]
+          },
+          "glue_gun_on": {
+            "accuracy": 0.99801521667218,
+            "precision": 0.9770114942528736,
+            "recall": 1.0,
+            "f1": 0.9883720930232558,
+            "confusion_matrix": [
+              [
+                2762,
+                6
+              ],
+              [
+                0,
+                255
+              ]
+            ]
+          }
+        }
+      },
+      "supports_predict_proba": true
+    }
+  }
+}

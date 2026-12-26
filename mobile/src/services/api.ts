@@ -1,5 +1,15 @@
 import { API_BASE_URL } from './config';
-import { ApiResponse, ApiResult, DeviceStatus, HealthResponse, Reading, ReadingSummary } from './types';
+import {
+  ApiResponse,
+  ApiResult,
+  AppliancePrediction,
+  DeviceStatus,
+  GridAlert,
+  HealthResponse,
+  ModelStatus,
+  Reading,
+  ReadingSummary,
+} from './types';
 
 const REQUEST_TIMEOUT_MS = 8000;
 
@@ -134,6 +144,159 @@ export async function getReadingSummary(options: {
   } catch (err: any) {
     const message = err.name === 'AbortError' ? 'Connection timed out' : (err.message || 'Network request failed');
     return { data: null, error: message };
+  }
+}
+
+export async function getApplianceModelStatus(): Promise<ApiResult<ModelStatus>> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/api/appliances/model-status`);
+    if (!res.ok) return { data: null, error: `Model status failed (HTTP ${res.status})` };
+    const json: ApiResponse<ModelStatus> = await res.json();
+    return { data: json.data, error: null };
+  } catch (err: any) {
+    const message = err.name === 'AbortError' ? 'Connection timed out' : (err.message || 'Network request failed');
+    return { data: null, error: message };
+  }
+}
+
+export async function getLatestAppliancePrediction(deviceId?: string): Promise<ApiResult<AppliancePrediction>> {
+  try {
+    const params = new URLSearchParams();
+    if (deviceId) params.append('deviceId', deviceId);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetchWithTimeout(`${API_BASE_URL}/api/appliances/latest${qs}`);
+    if (res.status === 404) {
+      return { data: null, error: null, isEmpty: true };
+    }
+    if (!res.ok) {
+      return { data: null, error: `Prediction request failed (HTTP ${res.status})`, isEmpty: false };
+    }
+    const json: ApiResponse<AppliancePrediction> = await res.json();
+    return { data: json.data, error: null, isEmpty: false };
+  } catch (err: any) {
+    const message = err.name === 'AbortError' ? 'Connection timed out' : (err.message || 'Network request failed');
+    return { data: null, error: message, isEmpty: false };
+  }
+}
+
+export async function getAlerts(): Promise<ApiResult<{ alerts: GridAlert[]; overloadThresholdW: number }>> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/api/alerts`);
+    if (!res.ok) return { data: null, error: `Alerts failed (HTTP ${res.status})` };
+    const json = await res.json();
+    return {
+      data: {
+        alerts: Array.isArray(json.data) ? json.data : [],
+        overloadThresholdW: Number(json.overloadThresholdW ?? 35),
+      },
+      error: null,
+    };
+  } catch (err: any) {
+    return { data: null, error: err.message || 'Network request failed' };
+  }
+}
+
+export async function clearAlerts(): Promise<boolean> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/api/alerts/clear`, { method: 'POST' });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function updateOverloadThreshold(overloadThresholdW: number): Promise<boolean> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/api/settings/thresholds`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ overloadThresholdW }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function getDemoMode(): Promise<boolean> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/api/demo/mode`);
+    if (!res.ok) return false;
+    const json = await res.json();
+    return Boolean(json.data?.enabled);
+  } catch {
+    return false;
+  }
+}
+
+export async function setDemoMode(enabled: boolean): Promise<boolean> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/api/demo/mode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function exportReadingsCsv(deviceId?: string, limit = 100): Promise<ApiResult<string>> {
+  try {
+    const params = new URLSearchParams();
+    if (deviceId) params.append('deviceId', deviceId);
+    params.append('limit', String(limit));
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetchWithTimeout(`${API_BASE_URL}/api/readings/export${qs}`);
+    if (!res.ok) return { data: null, error: `CSV export failed (HTTP ${res.status})` };
+    const csv = await res.text();
+    return { data: csv, error: null };
+  } catch (err: any) {
+    return { data: null, error: err.message || 'Network request failed' };
+  }
+}
+
+export async function loginUser(email: string, password: string): Promise<ApiResult<{ name: string; email: string; accessToken: string }>> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { data: null, error: json.message || `Login failed (HTTP ${res.status})` };
+    return {
+      data: {
+        name: json.data?.user?.name || email.split('@')[0],
+        email: json.data?.user?.email || email,
+        accessToken: json.data?.accessToken || '',
+      },
+      error: null,
+    };
+  } catch (err: any) {
+    return { data: null, error: err.message || 'Network request failed' };
+  }
+}
+
+export async function registerUser(name: string, email: string, password: string): Promise<ApiResult<{ name: string; email: string }>> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, password }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { data: null, error: json.message || `Registration failed (HTTP ${res.status})` };
+    return {
+      data: {
+        name: json.data?.user?.name || name,
+        email: json.data?.user?.email || email,
+      },
+      error: null,
+    };
+  } catch (err: any) {
+    return { data: null, error: err.message || 'Network request failed' };
   }
 }
 

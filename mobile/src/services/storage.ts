@@ -7,6 +7,7 @@ export const STORAGE_KEYS = {
   USER_PROFILE: '@wattwise:user_profile',
   USERNAME: '@wattwise:username',
   ELECTRICITY_TARIFF: '@wattwise:electricity_tariff',
+  MONTHLY_BUDGET: '@wattwise:monthly_budget',
 } as const;
 
 export interface StoredUserProfile {
@@ -17,6 +18,28 @@ export interface StoredUserProfile {
 
 export const DEFAULT_FALLBACK_USERNAME = 'WattWise User';
 export const DEFAULT_ELECTRICITY_TARIFF = 8.63;
+export const DEFAULT_MONTHLY_BUDGET = 1000;
+
+export async function getStoredMonthlyBudget(): Promise<number> {
+  try {
+    const stored = await AsyncStorage.getItem(STORAGE_KEYS.MONTHLY_BUDGET);
+    const budget = stored === null ? DEFAULT_MONTHLY_BUDGET : Number(stored);
+    return Number.isFinite(budget) && budget > 0 ? budget : DEFAULT_MONTHLY_BUDGET;
+  } catch {
+    return DEFAULT_MONTHLY_BUDGET;
+  }
+}
+
+export async function saveStoredMonthlyBudget(budget: number): Promise<boolean> {
+  if (!Number.isFinite(budget) || budget <= 0) return false;
+  try {
+    await AsyncStorage.setItem(STORAGE_KEYS.MONTHLY_BUDGET, budget.toString());
+    return true;
+  } catch (error) {
+    console.warn('[Storage] Failed to save monthly budget:', error);
+    return false;
+  }
+}
 
 export async function getStoredTariff(): Promise<number> {
   try {

@@ -1,572 +1,525 @@
-
 import { useEffect, useState } from 'react';
 import {
   Alert,
+  Image,
+  Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
   TextInput,
   View,
-  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
+import { signOut } from 'firebase/auth';
 
 import { useFloatingTabBarClearance } from '@/components/floating-tab-bar';
+import { NotificationBellButton } from '@/components/notification-bell';
 import { Typography } from '@/constants/typography';
 import { useProfile } from '@/contexts/profile-context';
-import { getDeviceStatus, getHealth } from '@/services/api';
+import {
+  exportReadingsCsv,
+  getAlerts,
+  getDemoMode,
+  getDeviceStatus,
+  setDemoMode,
+  updateOverloadThreshold,
+} from '@/services/api';
+import { API_BASE_URL } from '@/services/config';
+import { firebaseAuth } from '@/services/firebase';
+import {
+  DEFAULT_ELECTRICITY_TARIFF,
+  DEFAULT_MONTHLY_BUDGET,
+  getStoredMonthlyBudget,
+  getStoredTariff,
+  saveStoredMonthlyBudget,
+  saveStoredTariff,
+} from '@/services/storage';
 import { DeviceStatus } from '@/services/types';
-import { DEFAULT_ELECTRICITY_TARIFF, getStoredTariff, saveStoredTariff } from '@/services/storage';
 
 const C = {
-  background: '#F5F7F2',
-  surface: '#FFFFFF',
-  green: '#123D32',
-  greenLight: '#E7F0E9',
-  lime: '#B7E36A',
-  text: '#26352F',
-  muted: '#87918A',
-  border: '#E9EDE7',
+  bg: '#000000',
+  surfaceDark: '#151716',
+  surfaceLight: '#FFFFFF',
+  violet: '#7F3AED',
+  lime: '#C6FF34',
+  textLight: '#FFFFFF',
+  textDark: '#000000',
+  muted: '#8E939B',
+  borderDark: '#232625',
+  red: '#EF4444',
 };
 
-function SettingRow({
-  title,
-  description,
-  value,
-  onValueChange,
-}: {
-  title: string;
-  description: string;
-  value: boolean;
-  onValueChange: (value: boolean) => void;
-}) {
-  return (
-    <View style={styles.settingRow}>
-      <View style={styles.settingText}>
-        <Text style={styles.settingTitle}>{title}</Text>
-        <Text style={styles.settingDescription}>{description}</Text>
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        trackColor={{ false: '#D9DED8', true: '#9DCB79' }}
-        thumbColor={value ? C.green : '#FFFFFF'}
-      />
-    </View>
-  );
-}
+const BERC_SLABS = [
+  { label: '0–75', rate: '5.26' },
+  { label: '76–200', rate: '8.50' },
+  { label: '201–300', rate: '9.10' },
+];
 
-function DeviceDetail({ label, value }: { label: string; value: string }) {
-  return <View style={styles.detailItem}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
-}
+const RUNTIME_DELAY_OPTIONS = [15, 30, 45, 60, 90, 120];
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { displayName, initials } = useProfile();
+  const bottomClearance = useFloatingTabBarClearance();
+  const { initials, avatarUri, clearProfile } = useProfile();
+
   const [tariff, setTariff] = useState(DEFAULT_ELECTRICITY_TARIFF.toFixed(2));
+  const [monthlyBudget, setMonthlyBudget] = useState(DEFAULT_MONTHLY_BUDGET.toString());
+  const [overloadLimit, setOverloadLimit] = useState(35);
+  const [voltageSagLimit, setVoltageSagLimit] = useState(200);
+  const [runtimeDelayIdx, setRuntimeDelayIdx] = useState(2); // 45 min default
+  const [demoEnabled, setDemoEnabled] = useState(false);
+  const [overloadAlerting, setOverloadAlerting] = useState(true);
   const [deviceStatus, setDeviceStatus] = useState<DeviceStatus | null>(null);
-  const [backendOnline, setBackendOnline] = useState(false);
-  const [alerts, setAlerts] = useState(true);
-  const [highUsage, setHighUsage] = useState(true);
-  const [connectionAlerts, setConnectionAlerts] = useState(true);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     let active = true;
-    Promise.all([getStoredTariff(), getDeviceStatus(), getHealth()]).then(([storedTariff, status, health]) => {
+    Promise.all([
+      getStoredTariff(),
+      getStoredMonthlyBudget(),
+      getDeviceStatus(),
+      getDemoMode(),
+      getAlerts(),
+    ]).then(([storedTariff, storedBudget, status, demo, alertsRes]) => {
       if (!active) return;
       setTariff(storedTariff.toFixed(2));
+      setMonthlyBudget(storedBudget.toFixed(0));
       setDeviceStatus(status.data);
-      setBackendOnline(health.data?.database === 'Connected');
+      setDemoEnabled(demo);
+      if (alertsRes.data?.overloadThresholdW) {
+        setOverloadLimit(alertsRes.data.overloadThresholdW);
+      }
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const toggleDemoMode = async (next: boolean) => {
+    setDemoEnabled(next);
+    const ok = await setDemoMode(next);
+    if (!ok) {
+      setDemoEnabled(!next);
+      Alert.alert('Backend unreachable', 'Could not update Demo / Simulation Mode.');
+    }
+  };
+
+  const stepOverload = async (delta: number) => {
+    const next = Math.max(5, overloadLimit + delta);
+    setOverloadLimit(next);
+    await updateOverloadThreshold(next);
+  };
+
+  const stepVoltageSag = (delta: number) => {
+    setVoltageSagLimit((v) => Math.min(220, Math.max(180, v + delta)));
+  };
+
+  const stepRuntimeDelay = (delta: number) => {
+    setRuntimeDelayIdx((idx) => Math.min(RUNTIME_DELAY_OPTIONS.length - 1, Math.max(0, idx + delta)));
+  };
 
   const saveTariff = async () => {
     const value = Number(tariff);
-
     if (!tariff.trim() || !Number.isFinite(value) || value <= 0) {
       Alert.alert('Invalid tariff', 'Please enter a valid electricity rate.');
       return;
     }
-
     const saved = await saveStoredTariff(value);
-    Alert.alert(saved ? 'Tariff updated' : 'Unable to save', saved ? `Tariff saved at BDT ${value.toFixed(2)} per kWh.` : 'Check device storage and try again.');
+    if (saved) Alert.alert('Saved', `Tariff set to Tk ${value.toFixed(2)}/kWh.`);
   };
 
-  const bottomClearance = useFloatingTabBarClearance();
+  const saveBudget = async () => {
+    const value = Number(monthlyBudget);
+    if (!monthlyBudget.trim() || !Number.isFinite(value) || value <= 0) {
+      Alert.alert('Invalid budget', 'Please enter a valid monthly BDT budget.');
+      return;
+    }
+    const saved = await saveStoredMonthlyBudget(value);
+    if (saved) Alert.alert('Saved', `Monthly budget set to Tk ${value.toFixed(0)}.`);
+  };
+
+  const handleExportCsv = async () => {
+    setExporting(true);
+    const res = await exportReadingsCsv(deviceStatus?.deviceId);
+    setExporting(false);
+    if (res.data) {
+      await Share.share({ message: res.data, title: 'wattwise-readings.csv' });
+    } else {
+      Alert.alert('Export failed', res.error || 'Could not export CSV.');
+    }
+  };
+
+  const handleSignOut = () => {
+    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign Out',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await signOut(firebaseAuth);
+          } catch {}
+          await clearProfile();
+          router.push('/auth');
+        },
+      },
+    ]);
+  };
+
+  const runtimeMinutes = RUNTIME_DELAY_OPTIONS[runtimeDelayIdx];
+  const runtimeLabel = runtimeMinutes >= 60 ? `${runtimeMinutes / 60} hr${runtimeMinutes > 60 ? 's' : ''}` : `${runtimeMinutes} min`;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar style="dark" />
-
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <StatusBar style="light" />
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.content, { paddingBottom: bottomClearance }]}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomClearance + 36 }]}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.heading}>Settings</Text>
-          <Text style={styles.subtitle}>
-            Manage your WattWise experience
-          </Text>
+        {/* Top Bar */}
+        <View style={styles.topBar}>
+          <Text style={styles.nodeTag}>{deviceStatus?.deviceId || 'wattwise-esp32'}</Text>
+          <View style={styles.topRight}>
+            <NotificationBellButton onPress={() => router.push('/alerts')} />
+            <Pressable onPress={() => router.push('/profile')} style={styles.avatarCircle}>
+              {avatarUri ? (
+                <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
+              ) : (
+                <Text style={styles.avatarText}>{initials}</Text>
+              )}
+            </Pressable>
+          </View>
         </View>
 
-        {/* Account / Profile */}
-        <Text style={styles.sectionHeading}>ACCOUNT</Text>
+        {/* Title & Build Badge */}
+        <View style={styles.titleRow}>
+          <Text style={styles.pageTitle}>Settings &{'\n'}App Config</Text>
+          <View style={styles.buildBadge}>
+            <Text style={styles.buildVersion}>v1.0</Text>
+            <Text style={styles.buildLabel}>Build</Text>
+          </View>
+        </View>
 
-        <View style={styles.card}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.profileItem,
-              pressed && { opacity: 0.7 },
-            ]}
-            onPress={() => router.push('/profile')}
-            accessibilityRole="button"
-            accessibilityLabel={`Open Profile for ${displayName}`}
-          >
-            <View style={styles.profileAvatarMini}>
-              <Text style={styles.profileAvatarMiniText}>{initials}</Text>
-            </View>
-
-            <View style={styles.profileItemDetails}>
-              <Text style={styles.profileItemTitle}>{displayName}</Text>
-              <Text style={styles.profileItemSubtitle}>
-                Personal information & energy preferences
+        {/* 1. SIMULATION MODE (Violet #7F3AED) */}
+        <Text style={styles.sectionLabel}>SIMULATION MODE</Text>
+        <View style={styles.violetCard}>
+          <View style={styles.rowBetween}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={styles.violetTitle}>Demo Simulation Mode</Text>
+              <Text style={styles.violetSub}>
+                {demoEnabled
+                  ? 'Active · Generating simulated Fan, Glue Gun & spike loads'
+                  : 'Simulate loads without ESP32 hardware connected'}
               </Text>
             </View>
-
-            <Text style={styles.arrow}>›</Text>
-          </Pressable>
-        </View>
-
-        {/* Device status */}
-        <Text style={styles.sectionHeading}>CONNECTED DEVICE</Text>
-
-        <View style={styles.deviceCard}>
-          <View style={styles.deviceTop}>
-            <View style={styles.deviceIcon}>
-              <Text style={styles.deviceIconText}>ϟ</Text>
-            </View>
-
-            <View style={{ flex: 1 }}>
-              <Text style={styles.deviceName}>WattWise Monitor</Text>
-              <Text style={styles.deviceId}>{deviceStatus?.deviceId || 'No device reported'}</Text>
-            </View>
-
-            <View style={styles.onlineBadge}>
-              <View style={[styles.onlineDot, !deviceStatus?.deviceConnected && styles.offlineDot]} />
-              <Text style={[styles.onlineText, !deviceStatus?.deviceConnected && styles.offlineText]}>{deviceStatus?.deviceConnected ? 'Online' : 'Offline'}</Text>
-            </View>
-          </View>
-
-          <View style={styles.deviceDivider} />
-
-          <View style={styles.deviceDetails}>
-            <DeviceDetail label="Controller" value="ESP32" />
-            <DeviceDetail label="Connection" value="Wi-Fi" />
-            <DeviceDetail label="PZEM-004T" value={deviceStatus?.pzemConnected ? 'Responding' : deviceStatus?.deviceConnected ? 'Not responding' : 'Offline'} />
-            <DeviceDetail label="Backend" value={backendOnline ? 'Online' : 'Offline'} />
+            <Switch
+              value={demoEnabled}
+              onValueChange={toggleDemoMode}
+              trackColor={{ false: 'rgba(255,255,255,0.28)', true: C.lime }}
+              thumbColor="#FFFFFF"
+            />
           </View>
         </View>
 
-        {/* Electricity tariff */}
-        <Text style={styles.sectionHeading}>ELECTRICITY SETTINGS</Text>
+        {/* 2. ELECTRICAL THRESHOLDS */}
+        <Text style={styles.sectionLabel}>ELECTRICAL THRESHOLDS</Text>
+        <View style={styles.darkCard}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardTitle}>Overload Trip Limit</Text>
+            <View style={styles.stepper}>
+              <Pressable onPress={() => void stepOverload(-5)} style={styles.stepBtn}>
+                <Text style={styles.stepBtnText}>−</Text>
+              </Pressable>
+              <Text style={styles.stepValue}>{overloadLimit} W</Text>
+              <Pressable onPress={() => void stepOverload(5)} style={styles.stepBtn}>
+                <Text style={styles.stepBtnText}>+</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Electricity tariff</Text>
-          <Text style={styles.cardDescription}>
-            Set your electricity rate to estimate energy expenses.
-          </Text>
+        <View style={styles.darkCard}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardTitle}>Voltage Sag Warning</Text>
+            <View style={styles.stepper}>
+              <Pressable onPress={() => stepVoltageSag(-5)} style={styles.stepBtn}>
+                <Text style={styles.stepBtnText}>−</Text>
+              </Pressable>
+              <Text style={styles.stepValue}>{voltageSagLimit} V</Text>
+              <Pressable onPress={() => stepVoltageSag(5)} style={styles.stepBtn}>
+                <Text style={styles.stepBtnText}>+</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.darkCard}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardTitle}>Forgotten-On Delay</Text>
+            <View style={styles.stepper}>
+              <Pressable onPress={() => stepRuntimeDelay(-1)} style={styles.stepBtn}>
+                <Text style={styles.stepBtnText}>−</Text>
+              </Pressable>
+              <Text style={styles.stepValue}>{runtimeLabel}</Text>
+              <Pressable onPress={() => stepRuntimeDelay(1)} style={styles.stepBtn}>
+                <Text style={styles.stepBtnText}>+</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.darkCard}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardTitle}>Overload Alerting</Text>
+            <Switch
+              value={overloadAlerting}
+              onValueChange={setOverloadAlerting}
+              trackColor={{ false: '#232625', true: C.lime }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+        </View>
+
+        {/* 3. BILLING & BUDGET */}
+        <Text style={styles.sectionLabel}>BILLING & BUDGET</Text>
+        <View style={styles.darkCard}>
+          <View>
+            <Text style={styles.cardTitle}>Tariff Slab Rate</Text>
+            <Text style={styles.cardSub}>Bangladesh BERC Residential (LT-A)</Text>
+          </View>
+
+          <View style={styles.slabPills}>
+            {BERC_SLABS.map((slab) => {
+              const active = tariff === slab.rate;
+              return (
+                <Pressable
+                  key={slab.label}
+                  onPress={() => setTariff(slab.rate)}
+                  style={[styles.slabPill, active && styles.slabPillActive]}
+                >
+                  <Text style={[styles.slabPillText, active && { color: C.textDark }]}>
+                    {slab.label} · ৳{slab.rate}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
           <View style={styles.inputRow}>
-            <View style={styles.currencyBox}>
-              <Text style={styles.currencyText}>৳</Text>
-            </View>
-
             <TextInput
               value={tariff}
               onChangeText={setTariff}
               keyboardType="decimal-pad"
-              placeholder="Enter rate"
-              placeholderTextColor={C.muted}
-              style={styles.tariffInput}
+              style={styles.input}
             />
-
-            <Text style={styles.perUnit}>/ kWh</Text>
+            <Pressable onPress={saveTariff} style={styles.saveBtn}>
+              <Text style={styles.saveBtnText}>Save Tk/kWh</Text>
+            </Pressable>
           </View>
-
-          <Pressable style={styles.saveButton} onPress={saveTariff}>
-            <Text style={styles.saveButtonText}>Save tariff</Text>
-          </Pressable>
-
-          <Text style={styles.helperText}>
-            This is a sample flat rate. Actual electricity bills may use
-            different tariff slabs and additional charges.
-          </Text>
         </View>
 
-        {/* Notifications */}
-        <Text style={styles.sectionHeading}>NOTIFICATIONS</Text>
-
-        <View style={styles.card}>
-          <SettingRow
-            title="Notifications"
-            description="Enable or disable app notifications"
-            value={alerts}
-            onValueChange={setAlerts}
-          />
-
-          <View style={styles.rowDivider} />
-
-          <SettingRow
-            title="High energy usage"
-            description="Get notified when consumption is unusually high"
-            value={highUsage}
-            onValueChange={setHighUsage}
-          />
-
-          <View style={styles.rowDivider} />
-
-          <SettingRow
-            title="Device connection"
-            description="Get notified about connection changes"
-            value={connectionAlerts}
-            onValueChange={setConnectionAlerts}
-          />
+        <View style={styles.darkCard}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardTitle}>Monthly Budget Cap</Text>
+            <Text style={styles.cardValueLime}>Tk {monthlyBudget} / mo</Text>
+          </View>
+          <View style={styles.inputRow}>
+            <TextInput
+              value={monthlyBudget}
+              onChangeText={setMonthlyBudget}
+              keyboardType="numeric"
+              style={styles.input}
+            />
+            <Pressable onPress={saveBudget} style={styles.saveBtn}>
+              <Text style={styles.saveBtnText}>Save Budget</Text>
+            </Pressable>
+          </View>
         </View>
 
-        {/* About */}
-        <Text style={styles.sectionHeading}>ABOUT</Text>
-
-        <View style={styles.card}>
-          <View style={styles.aboutRow}>
-            <View>
-              <Text style={styles.cardTitle}>WattWise</Text>
-              <Text style={styles.cardDescription}>
-                Single-Point Appliance Energy Monitoring
-              </Text>
-            </View>
-            <View style={styles.versionBadge}>
-              <Text style={styles.versionText}>v1.0.0</Text>
-            </View>
+        {/* 4. HARDWARE & DATA */}
+        <Text style={styles.sectionLabel}>HARDWARE & DATA</Text>
+        <View style={styles.darkListCard}>
+          <View style={styles.darkRow}>
+            <Text style={styles.darkRowText}>PZEM-004T Calibration · 220V/50Hz</Text>
+            <Text style={styles.darkRowChevron}>›</Text>
           </View>
-
-          <View style={styles.rowDivider} />
-
+          <View style={styles.darkRow}>
+            <Text style={styles.darkRowText} numberOfLines={1}>
+              API Server URL · {API_BASE_URL}
+            </Text>
+            <Text style={styles.darkRowChevron}>›</Text>
+          </View>
           <Pressable
-            style={styles.aboutLink}
-            onPress={() =>
-              Alert.alert(
-                'About WattWise',
-                'WattWise is an IoT-based energy monitoring project using ESP32 and power measurement sensors.'
-              )
-            }
+            onPress={handleExportCsv}
+            disabled={exporting}
+            style={[styles.darkRow, { borderBottomWidth: 0 }]}
           >
-            <Text style={styles.aboutLinkText}>About this project</Text>
-            <Text style={styles.arrow}>›</Text>
+            <Text style={styles.darkRowText}>
+              {exporting ? 'Exporting CSV...' : 'Export CSV Data Logs'}
+            </Text>
+            <Text style={styles.darkRowChevron}>›</Text>
           </Pressable>
-
-          <View style={styles.rowDivider} />
-
-          <View style={styles.aboutLink}>
-            <Text style={styles.aboutLinkText}>Hardware</Text>
-            <Text style={styles.hardwareValue}>ESP32 + PZEM</Text>
-          </View>
         </View>
 
-        <Text style={styles.footer}>
-          Made with care · WattWise
-        </Text>
+        {/* 5. ACCOUNT / SIGN OUT */}
+        <Pressable onPress={handleSignOut} style={styles.signOutCard}>
+          <Text style={styles.signOutText}>Sign Out</Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: C.background,
-  },
-  content: {
-    paddingHorizontal: 22,
-    paddingTop: 17,
-    paddingBottom: 35,
-  },
-  header: {
-    marginBottom: 27,
-  },
-  heading: {
-    ...Typography.heading.extraBold,
-    color: C.green,
-    fontSize: 26,
-    letterSpacing: -0.8,
-  },
-  subtitle: {
-    ...Typography.body.regular,
+  safeArea: { flex: 1, backgroundColor: C.bg },
+  content: { paddingHorizontal: 20, paddingTop: 12, gap: 14 },
+  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  nodeTag: {
+    ...Typography.body.semiBold,
     color: C.muted,
+    backgroundColor: C.surfaceDark,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
     fontSize: 12,
-    marginTop: 5,
+    overflow: 'hidden',
   },
-  sectionHeading: {
-    ...Typography.heading.bold,
-    color: C.muted,
-    fontSize: 10,
-    letterSpacing: 1.2,
-    marginBottom: 12,
-    marginTop: 8,
-  },
-  deviceCard: {
-    backgroundColor: C.green,
-    borderRadius: 21,
-    padding: 19,
-    marginBottom: 25,
-  },
-  deviceTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  deviceIcon: {
-    height: 45,
-    width: 45,
-    borderRadius: 14,
-    backgroundColor: '#285447',
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  iconCircleDark: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: C.surfaceDark,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  deviceIconText: {
-    color: C.lime,
-    fontSize: 25,
-    fontWeight: '800',
-  },
-  deviceName: {
-    ...Typography.heading.bold,
-    color: '#FFFFFF',
-    fontSize: 14,
-  },
-  deviceId: {
-    ...Typography.body.regular,
-    color: '#B6C9BE',
-    fontSize: 10,
-    marginTop: 4,
-  },
-  onlineBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#285447',
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 20,
-    gap: 5,
-  },
-  onlineDot: {
-    height: 6,
-    width: 6,
-    borderRadius: 3,
+  bellIcon: { fontSize: 15 },
+  alertDot: {
+    position: 'absolute',
+    top: 8,
+    right: 9,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: C.lime,
   },
-  offlineDot: { backgroundColor: C.muted },
-  onlineText: {
-    ...Typography.body.bold,
-    color: C.lime,
-    fontSize: 9,
-  },
-  offlineText: { color: '#D3E1D8' },
-  deviceDivider: {
-    height: 1,
-    backgroundColor: '#45665A',
-    marginVertical: 18,
-  },
-  deviceDetails: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-  detailItem: { width: '48%', marginBottom: 12 },
-  detailLabel: {
-    ...Typography.body.regular,
-    color: '#B6C9BE',
-    fontSize: 9,
-    marginBottom: 5,
-  },
-  detailValue: {
-    ...Typography.body.bold,
-    color: '#FFFFFF',
-    fontSize: 11,
-  },
-  card: {
-    backgroundColor: C.surface,
-    borderRadius: 19,
-    borderWidth: 1,
-    borderColor: C.border,
-    padding: 17,
-    marginBottom: 24,
-  },
-  cardTitle: {
-    ...Typography.heading.bold,
-    color: C.text,
-    fontSize: 13,
-  },
-  cardDescription: {
-    ...Typography.body.regular,
-    color: C.muted,
-    fontSize: 10,
-    lineHeight: 16,
-    marginTop: 5,
-  },
-  inputRow: {
-    flexDirection: 'row',
+  avatarCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: C.surfaceDark,
     alignItems: 'center',
-    backgroundColor: C.background,
-    borderWidth: 1,
-    borderColor: C.border,
-    borderRadius: 12,
-    marginTop: 16,
-    paddingHorizontal: 12,
-    height: 49,
+    justifyContent: 'center',
+    overflow: 'hidden',
   },
-  currencyBox: {
-    marginRight: 8,
-  },
-  currencyText: {
-    ...Typography.body.bold,
-    color: C.green,
-    fontSize: 18,
-  },
-  tariffInput: {
-    ...Typography.number.bold,
-    flex: 1,
-    color: C.text,
-    fontSize: 15,
-    paddingVertical: 0,
-  },
-  perUnit: {
-    ...Typography.body.regular,
-    color: C.muted,
-    fontSize: 10,
-  },
-  saveButton: {
-    backgroundColor: C.green,
-    paddingVertical: 13,
-    borderRadius: 12,
+  avatarImg: { width: 40, height: 40, borderRadius: 20 },
+  avatarText: { ...Typography.heading.bold, color: C.lime, fontSize: 13 },
+
+  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  pageTitle: { ...Typography.heading.extraBold, color: C.textLight, fontSize: 28, lineHeight: 33, letterSpacing: -0.5 },
+  buildBadge: {
+    backgroundColor: C.surfaceDark,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     alignItems: 'center',
-    marginTop: 12,
   },
-  saveButtonText: {
-    ...Typography.body.bold,
-    color: '#FFFFFF',
-    fontSize: 11,
-  },
-  helperText: {
-    ...Typography.body.regular,
-    color: C.muted,
-    fontSize: 9,
-    lineHeight: 15,
-    marginTop: 11,
-  },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 13,
-    gap: 12,
-  },
-  settingText: {
-    flex: 1,
-  },
-  settingTitle: {
-    ...Typography.body.bold,
-    color: C.text,
-    fontSize: 11,
-  },
-  settingDescription: {
-    ...Typography.body.regular,
-    color: C.muted,
-    fontSize: 9,
-    lineHeight: 14,
-    marginTop: 4,
-  },
-  rowDivider: {
-    height: 1,
-    backgroundColor: C.border,
-  },
-  aboutRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 14,
-  },
-  versionBadge: {
-    backgroundColor: C.greenLight,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  versionText: {
-    ...Typography.body.bold,
-    color: C.green,
-    fontSize: 9,
-  },
-  aboutLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 14,
-  },
-  aboutLinkText: {
-    ...Typography.body.semiBold,
-    color: C.text,
-    fontSize: 11,
-  },
-  arrow: {
-    color: C.muted,
-    fontSize: 21,
-  },
-  hardwareValue: {
-    ...Typography.body.regular,
-    color: C.muted,
-    fontSize: 10,
-  },
-  profileItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  profileAvatarMini: {
-    height: 44,
-    width: 44,
+  buildVersion: { ...Typography.number.bold, color: C.textLight, fontSize: 18 },
+  buildLabel: { ...Typography.body.regular, color: C.muted, fontSize: 10 },
+
+  sectionLabel: { ...Typography.body.bold, color: C.muted, fontSize: 10, letterSpacing: 1, marginTop: 4 },
+
+  // Violet Demo Card
+  violetCard: {
+    backgroundColor: C.violet,
     borderRadius: 22,
-    backgroundColor: C.green,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+  },
+  violetTitle: { ...Typography.heading.bold, color: C.textLight, fontSize: 16 },
+  violetSub: { ...Typography.body.regular, color: '#EDE9FE', fontSize: 11, marginTop: 3 },
+
+  // Dark Cards
+  darkCard: {
+    backgroundColor: C.surfaceDark,
+    borderRadius: 20,
+    paddingHorizontal: 18,
+    paddingVertical: 15,
+    gap: 10,
+  },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardTitle: { ...Typography.heading.bold, color: C.textLight, fontSize: 14 },
+  cardSub: { ...Typography.body.regular, color: C.muted, fontSize: 11, marginTop: 2 },
+  cardValueLime: { ...Typography.heading.bold, color: C.lime, fontSize: 13 },
+
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  stepBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: C.borderDark,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  profileAvatarMiniText: {
-    ...Typography.heading.bold,
-    color: '#FFFFFF',
-    fontSize: 16,
-  },
-  profileItemDetails: {
+  stepBtnText: { ...Typography.heading.bold, color: C.textLight, fontSize: 16 },
+  stepValue: { ...Typography.heading.bold, color: C.lime, fontSize: 14, minWidth: 44, textAlign: 'center' },
+
+  slabPills: { flexDirection: 'row', gap: 8 },
+  slabPill: {
     flex: 1,
-    marginLeft: 14,
+    backgroundColor: C.bg,
+    paddingVertical: 8,
+    borderRadius: 999,
+    alignItems: 'center',
   },
-  profileItemTitle: {
-    ...Typography.heading.bold,
-    color: C.text,
-    fontSize: 14,
+  slabPillActive: { backgroundColor: C.lime },
+  slabPillText: { ...Typography.body.bold, color: C.muted, fontSize: 10 },
+
+  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  input: {
+    flex: 1,
+    backgroundColor: C.bg,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    ...Typography.body.semiBold,
+    color: C.textLight,
+    fontSize: 13,
   },
-  profileItemSubtitle: {
-    ...Typography.body.regular,
-    color: C.muted,
-    fontSize: 11,
-    marginTop: 2,
+  saveBtn: {
+    backgroundColor: C.lime,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
   },
-  footer: {
-    ...Typography.body.regular,
-    textAlign: 'center',
-    color: C.muted,
-    fontSize: 10,
-    marginTop: 7,
+  saveBtnText: { ...Typography.body.bold, color: C.textDark, fontSize: 11 },
+
+  darkListCard: {
+    backgroundColor: C.surfaceDark,
+    borderRadius: 20,
+    paddingHorizontal: 18,
   },
+  darkRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: C.borderDark,
+  },
+  darkRowText: { ...Typography.body.semiBold, color: C.textLight, fontSize: 12, flex: 1, paddingRight: 8 },
+  darkRowChevron: { color: C.muted, fontSize: 18, fontWeight: '600' },
+
+  signOutCard: {
+    backgroundColor: '#2A1215',
+    borderRadius: 18,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  signOutText: { ...Typography.body.bold, color: '#F87171', fontSize: 14 },
 });

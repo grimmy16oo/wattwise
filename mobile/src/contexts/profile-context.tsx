@@ -1,10 +1,13 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   getStoredProfile,
   saveStoredProfile,
   clearStoredProfile,
   DEFAULT_FALLBACK_USERNAME,
 } from '@/services/storage';
+
+const AVATAR_KEY = '@wattwise:avatar_uri';
 
 /**
  * Derives user initials from a display name.
@@ -26,8 +29,10 @@ export interface ProfileContextType {
   displayName: string;
   email: string;
   initials: string;
+  avatarUri: string | null;
   isLoaded: boolean;
   updateProfile: (data: { displayName: string; email?: string }) => Promise<void>;
+  updateAvatar: (uri: string | null) => Promise<void>;
   setUserFromAuth: (user: { name?: string; displayName?: string; email?: string }) => Promise<void>;
   clearProfile: () => Promise<void>;
 }
@@ -45,6 +50,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     displayName: DEFAULT_FALLBACK_USERNAME,
     email: '',
   });
+  const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
 
   // Load saved profile on application startup
@@ -53,7 +59,13 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
     async function initializeProfile() {
       try {
-        const stored = await getStoredProfile();
+        const [stored, storedAvatar] = await Promise.all([
+          getStoredProfile(),
+          AsyncStorage.getItem(AVATAR_KEY),
+        ]);
+        if (isMounted && storedAvatar) {
+          setAvatarUri(storedAvatar);
+        }
         if (isMounted && stored && stored.displayName && stored.displayName.trim().length > 0) {
           setProfile({
             displayName: stored.displayName.trim(),
@@ -135,6 +147,15 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     await clearStoredProfile();
   }, []);
 
+  const updateAvatar = useCallback(async (uri: string | null) => {
+    setAvatarUri(uri);
+    if (uri) {
+      await AsyncStorage.setItem(AVATAR_KEY, uri);
+    } else {
+      await AsyncStorage.removeItem(AVATAR_KEY);
+    }
+  }, []);
+
   const initials = getInitials(profile.displayName);
 
   // Hold rendering children until persistent storage is loaded to eliminate flash of default username
@@ -148,8 +169,10 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         displayName: profile.displayName,
         email: profile.email,
         initials,
+        avatarUri,
         isLoaded,
         updateProfile,
+        updateAvatar,
         setUserFromAuth,
         clearProfile,
       }}

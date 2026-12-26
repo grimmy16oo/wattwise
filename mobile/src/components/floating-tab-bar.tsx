@@ -12,7 +12,7 @@ import { Typography } from '@/constants/typography';
 
 const TAB_CONFIG: Record<
   string,
-  { label: string; icon: any }
+  { label: string; icon?: any; emoji?: string }
 > = {
   index: {
     label: 'Home',
@@ -25,6 +25,10 @@ const TAB_CONFIG: Record<
   history: {
     label: 'History',
     icon: require('../assets/images/tabIcons/history.png'),
+  },
+  alerts: {
+    label: 'Alerts',
+    icon: require('../../assets/images/tabIcons/explore.png'),
   },
   settings: {
     label: 'Settings',
@@ -107,14 +111,20 @@ export function FloatingTabBar({
                 pressed && styles.tabItemPressed,
               ]}
             >
-              <Image
-                source={config.icon}
-                style={[
-                  styles.icon,
-                  { tintColor: isFocused ? '#E7F0E9' : '#7C8D84' },
-                ]}
-                resizeMode="contain"
-              />
+              {config.icon ? (
+                <Image
+                  source={config.icon}
+                  style={[
+                    styles.icon,
+                    { tintColor: isFocused ? '#0D0E10' : '#8E939B' },
+                  ]}
+                  resizeMode="contain"
+                />
+              ) : (
+                <Text style={[styles.emojiIcon, { opacity: isFocused ? 1 : 0.65 }]}>
+                  {config.emoji}
+                </Text>
+              )}
               <Text
                 style={[
                   styles.label,
@@ -144,7 +154,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#161B18', // Dark charcoal with subtle forest tint
+    backgroundColor: '#111111',
     borderRadius: 36,
     paddingVertical: 6,
     paddingHorizontal: 8,
@@ -152,7 +162,7 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     height: FLOATING_BAR_HEIGHT,
     borderWidth: 1,
-    borderColor: '#26332C',
+    borderColor: '#232625',
     // Diffuse drop shadow (iOS)
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 8 },
@@ -170,7 +180,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
   },
   tabItemActive: {
-    backgroundColor: '#264235', // Muted sage-green rounded background
+    backgroundColor: '#C6FF34',
   },
   tabItemPressed: {
     opacity: 0.8,
@@ -181,6 +191,11 @@ const styles = StyleSheet.create({
     height: 20,
     marginBottom: 3,
   },
+  emojiIcon: {
+    fontSize: 17,
+    lineHeight: 20,
+    marginBottom: 3,
+  },
   label: {
     ...Typography.body.medium,
     fontSize: 10,
@@ -188,10 +203,10 @@ const styles = StyleSheet.create({
   },
   labelActive: {
     ...Typography.body.bold,
-    color: '#E7F0E9', // Light sage
+    color: '#0D0E10',
   },
   labelInactive: {
     ...Typography.body.medium,
-    color: '#7C8D84', // Subtle muted grey-green
+    color: '#8E939B',
   },
 });
